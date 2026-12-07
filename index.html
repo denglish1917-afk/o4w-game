@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O4W: Block by Block</title>
+<style>
+:root{--navy:#142b4d;--blue:#315b88;--cream:#f4f0e7;--paper:#fffdf8;--ink:#202a36;--gold:#e0ae4c;--green:#557d68}
+*{box-sizing:border-box}body{margin:0;background:#e9e3d6;color:var(--ink);font:15px/1.45 Arial,sans-serif}
+header{background:var(--navy);color:#fff;padding:13px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+header b{letter-spacing:.12em;font-size:12px;text-transform:uppercase}header span{font-size:12px;color:#d4dfeb}
+main{max-width:1120px;margin:18px auto;padding:0 14px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:14px;align-items:start}
+.gamebox,.side,.below{background:var(--paper);border:1px solid #d2cbbb;border-radius:13px;box-shadow:0 5px 20px #142b4d12}
+.gamebox{padding:12px}
+canvas{display:block;width:100%;height:auto;background:#9ebc8d;border-radius:8px;image-rendering:pixelated;touch-action:none}
+.hud{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 4px 2px;flex-wrap:wrap}
+.hud strong{color:var(--navy);font-size:13px}.hint{font-size:12px;color:#677181}
+.side{padding:17px;position:sticky;top:12px}
+h1{font-size:20px;line-height:1.15;color:var(--navy);margin:0 0 8px}h2{font-size:17px;color:var(--navy);margin:0 0 10px}h3{font-size:14px;color:var(--navy);margin:14px 0 6px}
+p{margin:8px 0}.small{font-size:12px;color:#687383}
+.meter{margin:10px 0}.meter label{display:flex;justify-content:space-between;font-size:11px;font-weight:bold;color:#485365}.bar{height:7px;background:#e8e2d7;border-radius:9px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--gold);width:50%}
+.objective{background:#f1f4f7;padding:10px;border-radius:8px;font-size:13px;margin:12px 0}
+button{cursor:pointer;border:0;border-radius:8px;padding:10px 13px;font-weight:700}
+.primary{background:var(--gold);color:#1b2b3c}.secondary{background:#e8edf2;color:var(--navy);border:1px solid #ccd5df}
+button:hover{filter:brightness(.96)}button:focus-visible{outline:3px solid #315b88;outline-offset:2px}
+#interact{width:100%;margin-top:8px}.below{padding:18px;margin-top:14px}
+.dialog{display:none;background:#fff9e9;border:1px solid #e2c987;border-radius:10px;padding:14px;margin-top:12px}
+.dialog h2{margin-bottom:6px}.dialog p{font-size:14px}.answers{display:grid;gap:7px;margin-top:10px}.answers button{text-align:left;background:#edf1f5;color:#203650;border:1px solid #d2dbe5;font-size:13px}
+#toast{min-height:19px;font-size:12px;color:#557d68;font-weight:bold;margin-top:7px}
+.legend{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;font-size:12px}.key{background:#f1f4f7;padding:7px;border-radius:6px}
+#end{display:none}.sources li{margin:8px 0;font-size:13px}.sources a{color:#245d91}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.controls button{font-size:12px}
+.touch{display:none;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(2,38px);gap:4px;justify-content:center;margin-top:9px}
+.touch button{padding:0;background:#e8edf2;color:var(--navy);border:1px solid #ccd5df}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.side{position:static}.touch{display:grid}.side .meters{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.meter{margin:4px 0}.meter label{font-size:10px}}
+</style>
+</head>
+<body>
+<header><b>Senior Multimedia Project · Atlanta</b><span>Old Fourth Ward · 2D top-down exploration game</span></header>
+<main>
+<div class="layout">
+<section class="gamebox">
+<canvas id="world" width="800" height="520" aria-label="Top-down pixel-art neighborhood game. Use arrow keys or WASD to move."></canvas>
+<div class="hud"><strong id="location">OLD FOURTH WARD — NEIGHBORHOOD STREETS</strong><span class="hint">Move: WASD / arrows · Interact: E or Space</span></div>
+<div class="controls"><button class="primary" id="start">Start / Restart game</button><button class="secondary" id="interact">Talk / investigate (E)</button><button class="secondary" id="mapHelp">How to play</button></div>
+<div class="touch" aria-label="Touch movement controls">
+<span></span><button data-dir="up">▲</button><span></span>
+<button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button>
+</div>
+<div id="toast" aria-live="polite">Explore the neighborhood and look for glowing markers.</div>
+<div class="dialog" id="dialog" aria-live="polite"><h2 id="dialogTitle"></h2><p id="dialogText"></p><div class="answers" id="answers"></div></div>
+</section>
+<aside class="side">
+<h1>O4W: Block by Block</h1>
+<p class="small">You're a student community reporter exploring Old Fourth Ward. Visit locations, gather evidence, and decide what questions your final story should ask.</p>
+<div class="objective"><b>Current objective</b><div id="objective">Visit the Auburn Avenue history marker.</div></div>
+<h3>Story priorities</h3>
+<div class="meters">
+<div class="meter"><label><span>Community voice</span><span id="vnum">0</span></label><div class="bar"><i id="vbar"></i></div></div>
+<div class="meter"><label><span>Housing access</span><span id="hnum">0</span></label><div class="bar"><i id="hbar"></i></div></div>
+<div class="meter"><label><span>Shared investment</span><span id="gnum">0</span></label><div class="bar"><i id="gbar"></i></div></div>
+</div>
+<h3>Field notebook</h3>
+<div class="legend">
+<div class="key">📍 History marker</div><div class="key">🏘 Housing questions</div>
+<div class="key">🌳 Public space</div><div class="key">📊 Data station</div>
+</div>
+<p class="small" style="margin-top:12px">Collect all four story leads to unlock your editorial conclusion. The characters are fictional teaching scenarios, not real residents or interview quotes.</p>
+</aside>
+</div>
+<section class="below" id="end">
+<div class="small">FIELD REPORT COMPLETE</div><h2 id="endingTitle">Your story is taking shape</h2><p id="endingText"></p>
+<h3>Thesis starter</h3><p id="thesis"></p>
+<p class="small">Use this as a starting point. Your final project still needs an original interview with a real participant, consent, and a verified bibliography.</p>
+<button class="primary" onclick="document.getElementById('start').click()">Play again</button>
+</section>
+<section class="below">
+<h2>Research desk · Evidence for your project</h2>
+<p>The game uses these published sources as research starting points. The statistics describe specific statistical areas and years; they do not, by themselves, prove why any individual moved or establish the full scale of displacement.</p>
+<ul class="sources">
+<li>Atlanta City Planning, <i>Old Fourth Ward Master Plan</i> (2008). Historical context and planning background. <a href="https://www.atlantaga.gov/home/showpublisheddocument/3077/637589416061470000" target="_blank" rel="noopener">City plan</a>.</li>
+<li>Atlanta Journal-Constitution, “In Atlanta, gentrification wave hits historic Old Fourth Ward” (2018). Reports 2000–2015 demographic and income figures for the O4W / Sweet Auburn statistical area. <a href="https://www.ajc.com/news/business/in-atlanta-gentrification-wave-hits-historic-old-fourth-ward/6YYY66ADKZRPYQ3IKHZWBFCC3M/" target="_blank" rel="noopener">AJC article</a>.</li>
+<li>Georgia Tech Urban Research, lecture material (2025), “Has the Old Fourth Ward gentrified or revitalized?” Includes 2010 and 2018 population figures for the O4W / Sweet Auburn area. <a href="https://urbanresearch.iac.gatech.edu/sites/default/files/2025-10/lecture13.pdf#page=6" target="_blank" rel="noopener">Lecture slide</a>.</li>
+<li>Alia Pharr, Atlanta Journal-Constitution (May 14, 2025), reporting on racial shifts in Atlanta neighborhoods. <a href="https://www.ajc.com/news/atlanta-news/new-report-maps-four-decade-black-white-shift-in-atlanta-neighborhoods/2IZCAGKBC5CGFC5POYMLUGLI54/" target="_blank" rel="noopener">AJC report</a>.</li>
+<li>National Council on Public History, “’Them’ in Atlanta: A gentrification photo album.” <a href="https://ncph.org/history-at-work/them-in-atlanta/" target="_blank" rel="noopener">NCPH article</a>.</li>
+</ul>
+<h3>Primary-source interview you must conduct</h3>
+<p>Ask a willing Old Fourth Ward resident, business owner, or community organizer: What changes have you noticed? Which changes have helped or harmed the neighborhood? Whose voices are missing? What would a fair future look like? Explain the project and obtain permission before recording; offer anonymity and respect requests to skip questions.</p>
+<h3>Project storyboard</h3>
+<ol><li>Opening: introduce O4W and the question of who benefits from change.</li><li>History: establish the neighborhood's historical context.</li><li>Investigation: explore development, public space, and housing access.</li><li>Evidence: present demographic and income data with limitations.</li><li>Human impact and conclusion: include your real interview and a nuanced thesis.</li></ol>
+</section>
+</main>
+<script>
+(()=>{
+const canvas=document.getElementById('world'),ctx=canvas.getContext('2d');
+const W=800,H=520,T=40,COLS=20,ROWS=13;
+let player={x:390,y:270,r:11,speed:2.6,face:'down'},keys={},started=false,dialogOpen=false,visited=new Set(),scores={voice:0,housing:0,growth:0};
+const places=[
+{id:'history',x:118,y:104,emoji:'📍',name:'Auburn Avenue history marker',objective:'Visit the Auburn Avenue history marker.',title:'A neighborhood with deep roots',text:'Old Fourth Ward is closely connected to Atlanta’s Black history and civil-rights legacy. Its historic places and institutions help explain why neighborhood change is about more than buildings. A good story begins with context.',choices:[['Research local history and preservation first','voice',2],['Focus first on what is being built today','growth',2],['Compare past plans with the present-day streets','voice',1,'housing',1]]},
+{id:'park',x:645,y:145,emoji:'🌳',name:'Historic Fourth Ward Park',objective:'Investigate the park and nearby trail.',title:'Public space and neighborhood change',text:'Parks and trails can provide recreation, connections, and public amenities. They can also make nearby areas more desirable. Your job is to investigate both the benefits and the housing questions that can accompany redevelopment.',choices:[['Look at who can access and enjoy the space','voice',1,'housing',1],['Research investment and neighborhood services','growth',2],['Ask how residents participated in planning','voice',2]]},
+{id:'homes',x:150,y:390,emoji:'🏘',name:'Housing and affordability block',objective:'Look into housing affordability.',title:'Who can afford to stay?',text:'A changing neighborhood can bring new housing and businesses while raising concerns about rent, property costs, and displacement. The game does not assume every resident has the same experience. Look for data and listen to people directly.',choices:[['Prioritize housing stability and affordability','housing',2,'voice',1],['Investigate new housing and who it serves','growth',1,'housing',1],['Compare different residents’ experiences','voice',2,'housing',1]]},
+{id:'data',x:650,y:390,emoji:'📊',name:'Community data station',objective:'Review the neighborhood data.',title:'Numbers need context',text:'A Georgia Tech lecture slide reports population rising from 11,306 in 2010 to 16,566 in 2018 for the Old Fourth Ward / Sweet Auburn statistical area. AJC reported the Black population share falling from 76% in 2000 to 49.5% in 2015, and median household income rising from $19,614 to $42,627. These are different time periods and do not prove individual causes of moving.',choices:[['Use the figures with clear labels and caveats','voice',1,'housing',1],['Pair the data with a real resident interview','voice',2,'housing',1],['Claim the numbers prove every move was forced','growth',-1,'housing',-1]]}
+];
+const buildings=[
+{x:225,y:35,w:110,h:72,c:'#b76f50',label:'BRICK HOMES'},{x:440,y:35,w:130,h:72,c:'#d2a66e',label:'LOCAL SHOPS'},
+{x:35,y:205,w:85,h:92,c:'#c48a5e',label:'HISTORIC BLOCK'},{x:310,y:205,w:105,h:85,c:'#8c9eaa',label:'NEW BUILDING'},
+{x:500,y:265,w:90,h:68,c:'#b8795b',label:'CAFÉ'},{x:250,y:365,w:120,h:80,c:'#d2a66e',label:'HOMES'}
+];
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+function draw(){
+ctx.clearRect(0,0,W,H);rect(0,0,W,H,'#9fbd8f');
+/* street grid */
+rect(0,165,W,52,'#777d7c');rect(0,318,W,48,'#777d7c');rect(180,0,48,H,'#777d7c');rect(410,0,48,H,'#777d7c');rect(610,0,48,H,'#777d7c');
+ctx.strokeStyle='#e9dfb8';ctx.lineWidth=2;ctx.setLineDash([13,12]);
+[191,342].forEach(y=>{ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()});
+[204,434,634].forEach(x=>{ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()});ctx.setLineDash([]);
+/* park patch and trail */
+rect(490,55,275,95,'#6e9c70');rect(510,68,235,10,'#d7c9a5');rect(510,125,235,8,'#d7c9a5');
+for(let i=0;i<8;i++){let x=520+(i%4)*58,y=85+Math.floor(i/4)*35;ctx.fillStyle='#376b4d';ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.fill();rect(x-2,y+7,4,8,'#76553c')}
+/* buildings */
+buildings.forEach(b=>{rect(b.x+4,b.y+5,b.w,b.h,'#59645c');rect(b.x,b.y,b.w,b.h,b.c);rect(b.x,b.y,b.w,13,'#694b3c');for(let x=b.x+12;x<b.x+b.w-8;x+=25){rect(x,b.y+25,12,16,'#dce7df');rect(x,b.y+51,12,16,'#dce7df')}ctx.fillStyle='#273c4c';ctx.font='9px Arial';ctx.fillText(b.label,b.x+4,b.y+b.h+14)});
+/* neighborhood street labels */
+ctx.fillStyle='#f4f0e7';ctx.font='bold 11px Arial';ctx.fillText('AUBURN AVE',18,157);ctx.fillText('PARK WAY',675,307);ctx.fillText('NEIGHBORHOOD STREETS',255,508);
+/* points */
+places.forEach(p=>{let done=visited.has(p.id);ctx.beginPath();ctx.arc(p.x,p.y,done?17:20,0,Math.PI*2);ctx.fillStyle=done?'#557d68':'#e0ae4c';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke();ctx.font='18px Arial';ctx.textAlign='center';ctx.fillText(done?'✓':p.emoji,p.x,p.y+6);ctx.textAlign='left';if(!done){ctx.fillStyle='#19314e';ctx.font='bold 10px Arial';ctx.fillText('INTERACT',p.x-27,p.y-27)}});
+/* player shadow/body */
+ctx.fillStyle='#46504b';ctx.beginPath();ctx.ellipse(player.x,player.y+10,10,5,0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='#244d78';ctx.beginPath();ctx.arc(player.x,player.y,11,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+ctx.fillStyle='#f0c7a1';ctx.beginPath();ctx.arc(player.x,player.y-3,5,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='#fff';ctx.font='bold 10px Arial';ctx.fillText('YOU',player.x-11,player.y-17);
+}
+function nearest(){return places.filter(p=>!visited.has(p.id)).map(p=>({p,d:Math.hypot(player.x-p.x,player.y-p.y)})).sort((a,b)=>a.d-b.d)[0]}
+function updateObjective(){let n=nearest();document.getElementById('objective').textContent=n?n.p.objective:'All story leads collected! Return to any marker or finish your report.'}
+function updateScores(){let total=0;[['voice','v'],['housing','h'],['growth','g']].forEach(([k,id])=>{let val=Math.max(0,Math.min(100,scores[k]*20));document.getElementById(id+'num').textContent=scores[k];document.getElementById(id+'bar').style.width=val+'%';total+=scores[k]});}
+function interact(){
+if(!started){toast('Press Start / Restart game first.');return}
+if(dialogOpen)return;
+let n=nearest();if(!n||n.d>58){toast('Move closer to a glowing marker to investigate.');return}
+let p=n.p;dialogOpen=true;document.getElementById('dialog').style.display='block';document.getElementById('dialogTitle').textContent=p.title;document.getElementById('dialogText').textContent=p.text;
+let wrap=document.getElementById('answers');wrap.innerHTML='';
+p.choices.forEach(ch=>{let b=document.createElement('button');b.textContent=ch[0];b.onclick=()=>{for(let i=1;i<ch.length;i+=2)scores[ch[i]]+=ch[i+1];visited.add(p.id);dialogOpen=false;document.getElementById('dialog').style.display='none';updateScores();updateObjective();draw();toast('Field note collected: '+p.name);if(visited.size===places.length)finish();};wrap.appendChild(b)});
+}
+function finish(){document.getElementById('end').style.display='block';let entries=Object.entries(scores).sort((a,b)=>b[1]-a[1]);let lead=entries[0][0];let copy={voice:['Community voice','Your reporting choices center residents’ perspectives and community participation. Your final story should compare voices from people with different experiences of neighborhood change.','Old Fourth Ward’s transformation should be judged not only by new investment, but by whether long-term residents have meaningful power in shaping its future.'],housing:['Housing access','Your reporting choices focus on affordability and the ability to remain in the neighborhood. Add verified housing data and firsthand accounts to support this angle.','As Old Fourth Ward attracts new development, housing stability and affordability are essential measures of whether neighborhood change is equitable.'],growth:['Shared investment','Your reporting choices recognize potential benefits of investment while asking how they can be shared. Investigate access to jobs, services, parks, and new businesses.','Old Fourth Ward’s redevelopment can bring public and economic benefits, but lasting success depends on sharing those benefits and protecting the community’s ability to remain.']}[lead];document.getElementById('endingTitle').textContent='Your field report: '+copy[0];document.getElementById('endingText').textContent=copy[1];document.getElementById('thesis').textContent=copy[2];document.getElementById('end').scrollIntoView({behavior:'smooth'});toast('All four story leads collected. Your report is unlocked!');}
+function toast(t){document.getElementById('toast').textContent=t}
+function start(){started=true;player={x:390,y:270,r:11,speed:2.6,face:'down'};visited.clear();scores={voice:0,housing:0,growth:0};dialogOpen=false;document.getElementById('dialog').style.display='none';document.getElementById('end').style.display='none';updateScores();updateObjective();toast('Game started. Explore the map and approach a glowing marker.');draw()}
+function tick(){if(started&&!dialogOpen){let dx=0,dy=0;if(keys.ArrowLeft||keys.a||keys.A)dx--;if(keys.ArrowRight||keys.d||keys.D)dx++;if(keys.ArrowUp||keys.w||keys.W)dy--;if(keys.ArrowDown||keys.s||keys.S)dy++;if(dx&&dy){dx*=.707;dy*=.707}player.x=Math.max(15,Math.min(W-15,player.x+dx*player.speed));player.y=Math.max(20,Math.min(H-18,player.y+dy*player.speed));}draw();requestAnimationFrame(tick)}
+document.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key]=true;if(e.key.toLowerCase()==='e'||e.key===' ')interact()});
+document.addEventListener('keyup',e=>keys[e.key]=false);
+document.getElementById('start').onclick=start;document.getElementById('interact').onclick=interact;
+document.getElementById('mapHelp').onclick=()=>toast('Use WASD or arrow keys to move. Walk close to a glowing icon and press E / Space or Talk / investigate. Collect all four story leads.');
+document.querySelectorAll('[data-dir]').forEach(b=>{let d=b.dataset.dir,k={up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight'}[d];b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+updateScores();updateObjective();draw();requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
